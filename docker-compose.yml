@@ -1,0 +1,63 @@
+version: '3.9'
+
+services:
+  database:
+    image: postgres:16-alpine
+    container_name: orderbot-db
+    environment:
+      POSTGRES_USER: orderbot_user
+      POSTGRES_PASSWORD: orderbot_password
+      POSTGRES_DB: orderbot_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - orderbot-network
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: orderbot-backend
+    environment:
+      DATABASE_URL: postgresql://orderbot_user:orderbot_password@database:5432/orderbot_db
+      JWT_SECRET: your-super-secret-jwt-key-change-this
+      WHATSAPP_API_TOKEN: your-whatsapp-token
+      WHATSAPP_PHONE_ID: your-phone-id
+      WHATSAPP_WEBHOOK_TOKEN: your-webhook-token
+      PORT: 3000
+      NODE_ENV: production
+      FRONTEND_URL: http://localhost
+    ports:
+      - "3000:3000"
+    depends_on:
+      - database
+    networks:
+      - orderbot-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: orderbot-frontend
+    ports:
+      - "80:5173"
+    environment:
+      VITE_API_BASE_URL: http://backend:3000/api
+    depends_on:
+      - backend
+    networks:
+      - orderbot-network
+
+volumes:
+  postgres_data:
+
+networks:
+  orderbot-network:
+    driver: bridge
